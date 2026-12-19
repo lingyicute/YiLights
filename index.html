@@ -484,17 +484,14 @@ function buildBoard(){
 }
 function renderCells(flips){
   const n=G.n;
-  cells.forEach((el,i)=>{
-    const on=!!G.state[i];
+  const update=i=>{
+    const el=cells[i],on=!!G.state[i];
     el.classList.toggle('on',on);el.classList.remove('win');
     el.setAttribute('aria-label',`第 ${(i/n|0)+1} 行第 ${i%n+1} 列，${on?'亮':'灭'}`);
     el.setAttribute('aria-pressed',on);
-  });
-  if(flips&&flips.length){
-    flips.forEach(i=>cells[i].classList.remove('flip'));
-    void grid.offsetWidth;
-    flips.forEach(i=>cells[i].classList.add('flip'));
-  }
+  };
+  if(flips)flips.forEach(update);
+  else cells.forEach((el,i)=>update(i));
 }
 function fmt(ms){const s=Math.floor(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
 let lastMoves=-1;
@@ -502,24 +499,33 @@ function bestText(){
   if(G.mode==='endless'){const r=rec.endless;return r&&r.levels?r.levels:'—'}
   const r=rec[G.mode];return r&&r.moves?r.moves:'—';
 }
-function renderStats(){
-  const n=G.n;
-  $('#sub').textContent=G.mode==='endless'?`无尽 · 第 ${G.level} 关 · ${NAME_BY_N[n]} ${n}×${n}`:`${MODES[G.mode].name} · ${n}×${n}`;
-  const mv=$('#moves');mv.textContent=G.moves;
-  if(lastMoves!==G.moves&&lastMoves>=0){mv.classList.remove('bump');void mv.offsetWidth;mv.classList.add('bump')}
+function renderStats(flips){
+  const mv=$('#moves'),bump=lastMoves!==G.moves&&lastMoves>=0;
+  if(lastMoves!==G.moves)mv.textContent=G.moves;
   lastMoves=G.moves;
-  $('#bestLbl').textContent=G.mode==='endless'?'最高关':'最少步';
   $('#best').textContent=bestText();
   $('#lit').textContent=sum(G.state);
-  $('#par').textContent=G.par;
   $('#hintLeft').textContent=G.hints;
   const live=!G.over&&!G.paused;
   $('#btnHint').disabled=G.hints<=0||!live;
   $('#btnUndo').disabled=!G.history.length||!live;
   $('#btnReset').disabled=G.moves===0||!live;
-  document.querySelectorAll('.chip').forEach(c=>{const on=c.dataset.mode===G.mode;c.classList.toggle('on',on);c.setAttribute('aria-pressed',on)});
+  if(bump){
+    mv.classList.remove('bump');
+    if(flips)flips.forEach(i=>cells[i].classList.remove('flip'));
+    void mv.offsetWidth;
+    mv.classList.add('bump');
+    if(flips)flips.forEach(i=>cells[i].classList.add('flip'));
+  }
 }
-function renderAll(){lastMoves=-1;renderStats();$('#time').textContent=fmt(G.elapsed)}
+function renderAll(){
+  const n=G.n;
+  $('#sub').textContent=G.mode==='endless'?`无尽 · 第 ${G.level} 关 · ${NAME_BY_N[n]} ${n}×${n}`:`${MODES[G.mode].name} · ${n}×${n}`;
+  $('#bestLbl').textContent=G.mode==='endless'?'最高关':'最少步';
+  $('#par').textContent=G.par;
+  document.querySelectorAll('.chip').forEach(c=>{const on=c.dataset.mode===G.mode;c.classList.toggle('on',on);c.setAttribute('aria-pressed',on)});
+  lastMoves=-1;renderStats();$('#time').textContent=fmt(G.elapsed);
+}
 
 /* ---------- gameplay ---------- */
 function toggleAt(i){const list=nb(G.n,i);list.forEach(j=>{G.state[j]^=1});return list}
@@ -531,7 +537,7 @@ function press(i){
   const won=!G.state.includes(1);
   if(won)stopClock();
   G.history.push(i);G.moves++;
-  renderCells(flips);renderStats();
+  renderCells(flips);renderStats(flips);
   if(navigator.vibrate)try{navigator.vibrate(10)}catch(_){}
   if(won)onWin();
 }
@@ -542,9 +548,13 @@ function undo(){
   clearHint();
   const flips=toggleAt(i);
   G.moves=Math.max(0,G.moves-1);   /* 撤销：步数 -1（与 history 保持同步） */
-  renderCells(flips);renderStats();
+  renderCells(flips);renderStats(flips);
 }
-function clearHint(){clearTimeout(hintTimer);cells.forEach(el=>el.classList.remove('hint'))}
+let hinted=null;
+function clearHint(){
+  if(!hinted)return;
+  clearTimeout(hintTimer);hinted.classList.remove('hint');hinted=null;
+}
 function useHint(){
   if(!G||G.over||G.paused)return;
   if(G.hints<=0){toast('本盘提示已用完');return}
@@ -554,7 +564,7 @@ function useHint(){
   clearHint();
   const i=opts[Math.random()*opts.length|0];
   G.hints--;
-  cells[i].classList.add('hint');
+  hinted=cells[i];hinted.classList.add('hint');
   hintTimer=setTimeout(clearHint,3800);
   renderStats();
   toast(`从这里开始，还需最少 ${opts.length} 步`);
@@ -562,7 +572,7 @@ function useHint(){
 grid.addEventListener('click',e=>{
   const b=e.target.closest('.cell');if(!b)return;
   const i=+b.dataset.i;
-  G.cur=i;cells.forEach((el,k)=>{el.tabIndex=k===i?0:-1});
+  if(G.cur!==i){cells[G.cur].tabIndex=-1;cells[i].tabIndex=0;G.cur=i}
   press(i);
 });
 grid.addEventListener('keydown',e=>{

@@ -309,17 +309,25 @@ const PRESETS = [0,25,45,85,140,170,195,215,245,270,310,340];
 const KEY = 'yilights.web.v1';
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 function loadStore(){try{const v=JSON.parse(localStorage.getItem(KEY));if(isObject(v))return v}catch(e){}return {}}
-const store = loadStore();
-if(!isObject(store.rec))store.rec={};
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}}
-const rec = store.rec;
-for(const k of ORDER){
-  const r=rec[k];
-  if(!isObject(r)){delete rec[k];continue}
-  for(const field of ['wins','moves','levels','time']){
-    if(!Number.isSafeInteger(r[field])||r[field]<(field==='time'?0:1))delete r[field];
+function readStore(){
+  const data=loadStore();
+  if(!isObject(data.rec))data.rec={};
+  for(const k of ORDER){
+    const r=data.rec[k];
+    if(!isObject(r)){delete data.rec[k];continue}
+    for(const field of ['wins','moves','levels','time']){
+      if(!Number.isSafeInteger(r[field])||r[field]<(field==='time'?0:1))delete r[field];
+    }
   }
+  return data;
 }
+let store=readStore(),rec=store.rec;
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}}
+window.addEventListener('storage',e=>{
+  if(e.key!==KEY&&e.key!==null)return;
+  store=readStore();rec=store.rec;
+  $('#best').textContent=bestText();
+});
 const themeCfg = isObject(store.theme)?store.theme:{};
 themeCfg.dark = typeof themeCfg.dark==='boolean'?themeCfg.dark:!(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches);
 themeCfg.hue = Number.isFinite(themeCfg.hue)?(((Math.round(themeCfg.hue)%360)+360)%360):270;

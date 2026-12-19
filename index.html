@@ -392,7 +392,7 @@ function solve(n,state){
 const sum=a=>a.reduce((s,v)=>s+v,0);
 /* 从全灭状态随机按键得到盘面 → 天然有解 */
 function generate(n){
-  const N=n*n;let best=null;
+  const N=n*n;
   for(let t=0;t<300;t++){
     const s=new Uint8Array(N);
     for(let i=0;i<N;i++)if(Math.random()<.5)for(const j of nb(n,i))s[j]^=1;
@@ -400,9 +400,11 @@ function generate(n){
     const x=solve(n,s);if(!x)continue;
     const par=sum(x);
     if(par>=MINPAR[n])return {state:s,par};
-    if(!best||par>best.par)best={state:s,par};
   }
-  return best;
+  /* 3～6 阶棋盘按前 MINPAR 盏灯，最短解恰好达到下限。 */
+  const state=new Uint8Array(N);
+  for(let i=0;i<MINPAR[n];i++)for(const j of nb(n,i))state[j]^=1;
+  return {state,par:sum(solve(n,state))};
 }
 function starsOf(moves,par){return moves<=par?3:moves<=par*1.5?2:1}
 

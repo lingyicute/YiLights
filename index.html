@@ -413,8 +413,8 @@ let hintTimer=0,endTimer=0;
 function later(fn,ms){clearTimeout(endTimer);endTimer=setTimeout(fn,ms)}
 
 function startGame(mode){
-  clearTimeout(endTimer);closeDialog(true);
-  G={mode,level:1,total:0,elapsed:0,over:false,paused:false};
+  clearTimeout(clockTimer);clearTimeout(endTimer);closeDialog(true);
+  G={mode,level:1,total:0,elapsed:0,since:null,over:false,paused:false};
   store.mode=mode;persist();
   loadLevel();
 }
@@ -424,7 +424,7 @@ function loadLevel(){
   G.n=n;G.state=g.state;G.init=g.state.slice();G.par=g.par;
   G.moves=0;G.hints=HINTS;G.history=[];G.started=G.level>1&&!!G.started;G.paused=false; /* 无尽模式：计时在关卡之间持续运行，不因换关而停表/重新等待首次点灯 */
   G.cur=(n>>1)*n+(n>>1);
-  clearHint();buildBoard();renderAll();
+  clearHint();buildBoard();renderAll();syncClock();
 }
 function resetBoard(){
   if(!G||G.over||G.paused)return;
@@ -487,13 +487,15 @@ function renderAll(){lastMoves=-1;renderStats();$('#time').textContent=fmt(G.ela
 function toggleAt(i){const list=nb(G.n,i);list.forEach(j=>{G.state[j]^=1});return list}
 function press(i){
   if(!G||G.over||G.paused)return;
-  G.started=true;
+  if(!G.started){G.started=true;syncClock()}
   clearHint();
   const flips=toggleAt(i);
+  const won=!G.state.includes(1);
+  if(won)stopClock();
   G.history.push(i);G.moves++;
   renderCells(flips);renderStats();
   if(navigator.vibrate)try{navigator.vibrate(10)}catch(_){}
-  if(sum(G.state)===0)onWin();
+  if(won)onWin();
 }
 function undo(){
   if(!G||G.over||G.paused)return;
@@ -574,7 +576,7 @@ function onWin(){
   const r=rec[G.mode]||(rec[G.mode]={});
   r.wins=(r.wins||0)+1;
   const el=Math.round(G.elapsed);
-  const nm=!r.moves||G.moves<r.moves,nt=!r.time||el<r.time;
+  const nm=!r.moves||G.moves<r.moves,nt=r.time==null||el<r.time;
   if(nm)r.moves=G.moves;
   if(nt)r.time=el;
   persist();renderStats();
@@ -687,13 +689,27 @@ document.addEventListener('keydown',e=>{
   else if(k==='n')guard(()=>startGame(G.mode));
 });
 /* ---------- ticker (timer pauses while the tab is hidden) ---------- */
-let lastTick=performance.now();
-setInterval(()=>{
-  const now=performance.now(),dt=now-lastTick;lastTick=now;
-  if(!G||document.hidden)return;
-  if(G.started&&!G.over&&!G.paused)G.elapsed+=dt;
-  $('#time').textContent=fmt(G.elapsed);
-},100);
+let clockTimer=0;
+function displayTime(ms){
+  const el=$('#time'),text=fmt(ms);
+  if(el.textContent!==text)el.textContent=text;
+}
+function tick(){
+  const ms=G.elapsed+(performance.now()-G.since);
+  displayTime(ms);
+  clockTimer=setTimeout(tick,Math.ceil(1000-ms%1000));
+}
+function stopClock(){
+  if(G.since===null)return;
+  G.elapsed+=performance.now()-G.since;
+  G.since=null;clearTimeout(clockTimer);
+  displayTime(G.elapsed);
+}
+function syncClock(){
+  if(document.hidden||!G.started||G.over||G.paused){stopClock();return}
+  if(G.since===null){G.since=performance.now();tick()}
+}
+document.addEventListener('visibilitychange',syncClock);
 /* ---------- init ---------- */
 applyTheme();
 startGame(ORDER.includes(store.mode)?store.mode:'easy');

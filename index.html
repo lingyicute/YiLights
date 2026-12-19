@@ -455,11 +455,17 @@ function starsOf(moves,par){return moves<=par?3:moves<=par*1.5?2:1}
 /* ---------- state & DOM ---------- */
 let G=null,cells=[];
 const grid=$('#grid');
-let hintTimer=0,endTimer=0;
-function later(fn,ms){clearTimeout(endTimer);endTimer=setTimeout(fn,ms)}
+let hintTimer=0,endTimer=0,pendingResult=null;
+function later(fn,ms){
+  clearTimeout(endTimer);
+  endTimer=setTimeout(()=>{
+    if(scrim.inert)fn();
+    else pendingResult=fn;
+  },ms);
+}
 
 function startGame(mode){
-  clearTimeout(clockTimer);clearTimeout(endTimer);closeDialog(true);
+  closeDialog(true);clearTimeout(clockTimer);clearTimeout(endTimer);
   G={mode,level:1,total:0,elapsed:0,since:null,over:false,paused:false};
   store.mode=mode;persist();
   loadLevel();
@@ -675,6 +681,7 @@ function closeDialog(force){
   scrim.classList.remove('show');scrim.inert=true;wrap.inert=false;
   if(previousFocus)previousFocus.focus({preventScroll:true});
   previousFocus=null;
+  if(pendingResult){later(pendingResult,0);pendingResult=null}
 }
 scrim.addEventListener('pointerdown',e=>{if(e.target===scrim)closeDialog()});
 let toastT=0;

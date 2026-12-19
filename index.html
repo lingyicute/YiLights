@@ -371,31 +371,57 @@ function nb(n,i){
   if(r>0)a.push(i-n);if(r<n-1)a.push(i+n);if(c>0)a.push(i-1);if(c<n-1)a.push(i+1);
   return a;
 }
-/* 求能熄灭 state 的按法中，步数最少的一组；无解返回 null */
-function solve(n,state){
+/* 同一尺寸只有右端项变化；对单位阵同步消元，保留每行依赖的灯。 */
+const solvers=new Map();
+function prepareSolver(n){
   const N=n*n,M=[];
-  for(let i=0;i<N;i++){const row=new Uint8Array(N+1);for(const j of nb(n,i))row[j]=1;row[N]=state[i];M.push(row)}
+  for(let i=0;i<N;i++){
+    const row=new Uint8Array(2*N);
+    for(const j of nb(n,i))row[j]=1;
+    row[N+i]=1;M.push(row);
+  }
   const piv=[];let r=0;
   for(let c=0;c<N&&r<N;c++){
     let p=-1;for(let i=r;i<N;i++)if(M[i][c]){p=i;break}
     if(p<0)continue;
     const tmp=M[r];M[r]=M[p];M[p]=tmp;
-    for(let i=0;i<N;i++)if(i!==r&&M[i][c])for(let k=c;k<=N;k++)M[i][k]^=M[r][k];
+    for(let i=0;i<N;i++)if(i!==r&&M[i][c])for(let k=c;k<2*N;k++)M[i][k]^=M[r][k];
     piv.push(c);r++;
   }
-  for(let i=r;i<N;i++)if(M[i][N])return null;
-  const isPiv=new Set(piv),free=[];
-  for(let c=0;c<N;c++)if(!isPiv.has(c))free.push(c);
-  const base=new Uint8Array(N);piv.forEach((c,i)=>{base[c]=M[i][N]});
-  const basis=free.map(f=>{const v=new Uint8Array(N);v[f]=1;piv.forEach((c,i)=>{v[c]=M[i][f]});return v});
-  let best=null,bw=1e9;
-  for(let m=0;m<(1<<basis.length);m++){
-    const x=base.slice();
-    for(let b=0;b<basis.length;b++)if((m>>b)&1)for(let k=0;k<N;k++)x[k]^=basis[b][k];
-    let w=0;for(let k=0;k<N;k++)w+=x[k];
-    if(w<bw){bw=w;best=x}
+  const rows=M.map(row=>{
+    const indices=[];
+    for(let i=0;i<N;i++)if(row[N+i])indices.push(i);
+    return indices;
+  });
+  const masks=[new Uint8Array(N)];
+  for(let f=0;f<N;f++)if(!piv.includes(f)){
+    masks.forEach(mask=>{
+      const x=mask.slice();x[f]=1;
+      piv.forEach((c,i)=>{x[c]^=M[i][f]});
+      masks.push(x);
+    });
   }
-  return best;
+  return {rows,piv,masks};
+}
+/* 求能熄灭 state 的按法中，步数最少的一组；无解返回 null */
+function solve(n,state){
+  if(!solvers.has(n))solvers.set(n,prepareSolver(n));
+  const {rows,piv,masks}=solvers.get(n),N=n*n,base=new Uint8Array(N);
+  for(let i=0;i<N;i++){
+    let bit=0;
+    for(const j of rows[i])bit^=state[j];
+    if(i<piv.length)base[piv[i]]=bit;
+    else if(bit)return null;
+  }
+  if(masks.length===1)return base;
+  let best,bw=N+1;
+  for(const mask of masks){
+    let w=0;
+    for(let k=0;k<N;k++)w+=base[k]^mask[k];
+    if(w<bw){bw=w;best=mask}
+  }
+  for(let k=0;k<N;k++)base[k]^=best[k];
+  return base;
 }
 const sum=a=>a.reduce((s,v)=>s+v,0);
 /* 从全灭状态随机按键得到盘面 → 天然有解 */

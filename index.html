@@ -404,7 +404,7 @@ function generate(n){
   }
   return best;
 }
-function starsOf(moves,par){return moves<=par?3:moves<=par+Math.ceil(par*.5)?2:1}
+function starsOf(moves,par){return moves<=par?3:moves<=par*1.5?2:1}
 
 /* ---------- state & DOM ---------- */
 let G=null,cells=[];
